@@ -176,6 +176,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .bg-body{background:linear-gradient(#FFE3E3,#FFD1D1)}
 .bg-lab{background:linear-gradient(#DDE7FF,#F1F5FF 60%,#C9D6F2 60%,#B5C4E6)}
 .timeline{display:flex;gap:10px;overflow-x:auto;padding:6px 2px 12px;margin-bottom:12px}
+.natUnits{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:4px 18px;margin-top:8px}.natRow{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 8px}.natRow .era{width:150px}
 .era{flex:none;width:170px;text-align:left;background:var(--card);color:var(--ink);border:2px solid var(--ink);box-shadow:0 3px 0 var(--ink);font-family:var(--f-body);font-weight:400;font-size:13px;padding:10px 12px}
 .era b{display:block;font-family:var(--f-display);font-size:18px}
 .era .yr{font-family:var(--f-hand);font-size:20px;color:var(--c-hist)}
@@ -1138,6 +1139,8 @@ function paintTop() {
 let VOICES = [];
 function loadVoices() { try { VOICES = speechSynthesis.getVoices(); } catch (e) {} }
 try { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; } catch (e) {}
+function sayU(u) { try { const ss = speechSynthesis; if (ss.paused) ss.resume(); if (ss.speaking || ss.pending) { ss.cancel(); setTimeout(() => { try { ss.speak(u); } catch (e) {} }, 140); } else ss.speak(u); } catch (e) {} }
+function enVoice() { return VOICES.find(v => /^en[-_]GB/i.test(v.lang) && /daniel|serena|kate|arthur|martha/i.test(v.name)) || VOICES.find(v => /^en[-_]GB/i.test(v.lang)) || VOICES.find(v => /^en[-_]US/i.test(v.lang)) || VOICES.find(v => /^en/i.test(v.lang)) || null; }
 function esVoice() {
   return VOICES.find(v => /^es[-_]ES/i.test(v.lang) && /m[oó]nica|helena|luc[ií]a|paulina|marisol/i.test(v.name)) ||
     VOICES.find(v => /^es[-_]ES/i.test(v.lang)) || VOICES.find(v => /^es/i.test(v.lang)) || null;
@@ -1155,7 +1158,7 @@ function talk(html, force, onEnd) {
     u.lang = 'es-ES'; const v = esVoice(); if (v) u.voice = v; u.rate = 1.02; u.pitch = 1.2;
     document.querySelectorAll('.birdSvg').forEach(b => b.classList.add('talking'));
     u.onend = u.onerror = () => { document.querySelectorAll('.birdSvg').forEach(b => b.classList.remove('talking')); if (onEnd) onEnd(); };
-    speechSynthesis.cancel(); speechSynthesis.speak(u);
+    sayU(u);
   } catch (e) { if (onEnd) onEnd(); }
 }
 function hush() { try { speechSynthesis.cancel(); } catch (e) {} document.querySelectorAll('.birdSvg').forEach(b => b.classList.remove('talking')); }
@@ -1172,7 +1175,7 @@ function toast(html, party) {
   clearTimeout(toastT); toastT = setTimeout(() => $('toast').hidden = true, 4500);
 }
 function speak(text) {
-  try { const u = new SpeechSynthesisUtterance(text); u.lang = 'en-GB'; u.rate = 0.85; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {}
+  try { if (!VOICES.length) loadVoices(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-GB'; const v = enVoice(); if (v) { u.voice = v; u.lang = v.lang; } u.rate = 0.85; sayU(u); } catch (e) {}
 }
 
 /* =================================================================
@@ -1200,7 +1203,7 @@ function quiz(el, qs, done, opts) {
     const order = shuffle(q.o.map((_, k) => k));
     el.innerHTML = '<div class="qz"><div class="row" style="justify-content:space-between"><span class="eyebrow muted">' + (opts.en ? 'Question ' + (i + 1) + ' of ' : 'Pregunta ' + (i + 1) + ' de ') + qs.length + '</span><span class="eyebrow" style="color:var(--ok)">' + score + (opts.en ? ' right' : ' bien') + '</span></div>' +
       (q.pic ? '<div class="pic">' + q.pic + '</div>' : '') +
-      (q.say ? '<div style="text-align:center;margin:6px 0"><button class="speak" type="button" data-say="' + esc(q.say) + '">Escuchar</button></div>' : '') +
+      (q.say ? '<div style="text-align:center;margin:6px 0"><button class="speak" type="button" data-say="' + esc(q.say) + '">' + (opts.en ? 'Listen' : 'Escuchar') + '</button></div>' : '') +
       '<h3>' + q.q + '</h3><div class="opts">' + order.map(k => '<button class="opt" type="button" data-k="' + k + '">' + q.o[k] + '</button>').join('') + '</div><div class="fb"></div></div>';
     if (q.say && opts.autoSay) speak(q.say);
     if (!opts.noTalk && !q.say) talk(q.q);
@@ -1255,7 +1258,7 @@ function comic(el, L, onEnd) {
   function facts() {
     el.innerHTML = '<div class="comic stack"><h3 style="font-size:28px">' + T.dyk + '</h3><div class="facts">' + L.facts.map(f => '<div>' + f + '</div>').join('') + '</div><div style="text-align:right"><button type="button" id="cQuiz">' + (L.order ? 'Ordena la historia →' : T.go) + '</button></div></div>';
     voice(T.dyk + ' ' + L.facts.join('. '));
-    $('cQuiz').onclick = () => L.order ? orderGame(el, L, () => quiz(el, L.quiz, onEnd)) : quiz(el, L.quiz, onEnd, EN ? {noTalk: true, en: true} : {});
+    $('cQuiz').onclick = () => L.order ? orderGame(el, L, () => quiz(el, L.quiz, onEnd)) : quiz(el, EN ? L.quiz.map(q => Object.assign({}, q, {say: plain(q.q) + ' ' + q.o.map(plain).join('. ')})) : L.quiz, onEnd, EN ? {noTalk: true, en: true, autoSay: S.voice} : {});
   }
   show();
 }
@@ -1305,7 +1308,7 @@ function levelLabel(id) {
   if (id === 'read') return Object.keys(S.read.done).length + ' de ' + STORIES.length + ' leídas';
   if (id === 'hist') return Object.keys(S.soc).length + ' temas · ' + Object.keys(S.hist).length + ' sellos';
   if (id === 'len') { const all = LEN.reduce((n, u) => n + u.topics.length, 0); return Object.keys(S.len).filter(k => S.len[k] >= 5).length + ' de ' + all + ' temas dominados'; }
-  if (id === 'nat') return Object.keys(S.nat).length + ' de ' + NAT.length + ' temas';
+  if (id === 'nat') return NAT.filter(e => S.nat[e.id]).length + ' de ' + NAT.length + ' lecciones';
   if (id === 'geo') return Object.keys(S.geo.found).length + ' de 19 en tu mapa';
   if (id === 'eng') return 'Nivel ' + S.eng.unlocked + ' de 6';
   if (id === 'mont') return 'Aprender tocando y moviendo';
@@ -2863,7 +2866,9 @@ let natSel = 'dig';
 ENTER.nat = () => { paintNat(); openNat(natSel); };
 function natLangBar() { return '<div class="tabs" style="grid-column:1/-1;margin:0"><button type="button" data-nl="en" class="' + (S.natLang === 'en' ? 'on' : '') + '">English (como en clase)</button><button type="button" data-nl="es" class="' + (S.natLang === 'es' ? 'on' : '') + '">Español</button></div>'; }
 function paintNat() {
-  $('natList').innerHTML = natLangBar() + NAT.map(e => '<button class="era ' + (e.id === natSel ? 'on' : '') + '" type="button" data-n="' + e.id + '"><span class="yr" style="color:var(--c-nat)">' + e.yr + '</span><b>' + e.name + '</b>' + (S.nat[e.id] ? '<span class="stamp">Hecho ✓</span>' : '') + '</button>').join('');
+  const EN = S.natLang === 'en';
+  $('natList').style.display = 'block';
+  $('natList').innerHTML = natLangBar() + '<div class="natUnits">' + NAT_UNITS.map(U => '<div class="natU"><div class="eyebrow" style="color:var(--c-nat)">' + (EN ? 'Unit ' + U.u + ' · ' + U.en : 'Tema ' + U.u + ' · ' + U.es) + ' <span class="muted">(' + U.ids.filter(i => S.nat[i]).length + '/' + U.ids.length + ')</span></div><div class="natRow">' + U.ids.map(id => { const e = NAT.find(x => x.id === id); return '<button class="era ' + (e.id === natSel ? 'on' : '') + '" type="button" data-n="' + e.id + '"><span class="yr" style="color:var(--c-nat)">' + (EN ? 'Unit ' + U.u : 'Tema ' + U.u) + '</span><b>' + (EN ? NAT_EN_NAME[e.id] : e.name) + '</b>' + (S.nat[e.id] ? '<span class="stamp">' + (EN ? 'Done ✓' : 'Hecho ✓') + '</span>' : '') + '</button>'; }).join('') + '</div></div>').join('') + '</div>';
   $('natList').querySelectorAll('[data-n]').forEach(b => b.onclick = () => { natSel = b.dataset.n; paintNat(); openNat(natSel); });
   $('natList').querySelectorAll('[data-nl]').forEach(b => b.onclick = () => { S.natLang = b.dataset.nl; save(); hush(); paintNat(); openNat(natSel); });
 }
@@ -2872,8 +2877,9 @@ function openNat(id) {
   comic($('natArea'), L, (sc, tot) => {
     const first = !S.nat[id]; if (sc >= 3) S.nat[id] = true;
     const st = sc + (first && sc >= 3 ? 3 : 0); addStars(st, 'nat'); logDo('nat'); save();
-    $('natArea').innerHTML = '<div style="text-align:center" class="stack"><h2 style="font-size:30px">' + sc + ' de ' + tot + '</h2><p>Ganas ' + st + ' ★.</p><div><button class="ghost" type="button" id="nAgain">Repetir</button></div></div>';
-    $('nAgain').onclick = () => openNat(id); paintNat();
+    const order = NAT_UNITS.flatMap(U => U.ids), nx = order[order.indexOf(id) + 1], EN = S.natLang === 'en';
+    $('natArea').innerHTML = '<div style="text-align:center" class="stack"><h2 style="font-size:30px">' + sc + (EN ? ' of ' : ' de ') + tot + '</h2><p>' + (EN ? 'You win ' : 'Ganas ') + st + ' ★.</p><div class="row" style="justify-content:center;gap:10px;flex-wrap:wrap"><button class="ghost" type="button" id="nAgain">' + (EN ? 'Repeat' : 'Repetir') + '</button>' + (nx ? '<button type="button" class="btn-ok" id="nNext">' + (EN ? 'Next lesson: ' + NAT_EN_NAME[nx] : 'Siguiente: ' + NAT.find(e => e.id === nx).name) + ' →</button>' : '') + '</div></div>';
+    $('nAgain').onclick = () => openNat(id); const nb = $('nNext'); if (nb) nb.onclick = () => { natSel = nx; paintNat(); openNat(nx); window.scrollTo(0, 0); }; paintNat();
   });
 }
 
@@ -4414,6 +4420,372 @@ const NAT_EN = {
    {q: 'What are joints?', o: ['The places where bones meet', 'A kind of muscle', 'Veins in the legs', 'Teeth']},
    {q: 'Why do muscles work in pairs?', o: ['One bends and the other straightens', 'So they never get tired', 'Because they are twins', 'To make blood']}]}
 };
+/* ---------- Naturales 5.º: temario completo por unidades ---------- */
+const NAT_UNITS = [
+ {u: 1, en: 'Living things', es: 'Los seres vivos', ids: ['cel', 'kin']},
+ {u: 2, en: 'Nutrition', es: 'La función de nutrición', ids: ['dig', 'res', 'exc']},
+ {u: 3, en: 'Interaction', es: 'La función de relación', ids: ['ner', 'sen', 'loc']},
+ {u: 4, en: 'Health', es: 'La salud', ids: ['hea']},
+ {u: 5, en: 'Ecosystems', es: 'Los ecosistemas', ids: ['eco', 'cha']},
+ {u: 6, en: 'Matter', es: 'La materia', ids: ['mat', 'mix']},
+ {u: 7, en: 'Energy', es: 'La energía', ids: ['ene', 'lis']},
+ {u: 8, en: 'Forces and machines', es: 'Fuerzas, máquinas y electricidad', ids: ['mac', 'ele']}];
+const NAT_EN_NAME = {dig: 'Digestive system', res: 'Respiration and circulation', loc: 'Locomotor system', cel: 'Cells, tissues and organs', kin: 'The five kingdoms', exc: 'Excretory system', ner: 'Nervous system', sen: 'The five senses', hea: 'Healthy habits', eco: 'Ecosystems', cha: 'Food chains', mat: 'Matter and its states', mix: 'Mixtures and changes', ene: 'Forms and sources of energy', lis: 'Light and sound', mac: 'Forces and simple machines', ele: 'Electricity and magnetism'};
+NAT.push(
+ {id: 'cel', name: 'Células, tejidos y órganos', yr: 'Tema 1', title: 'De qué estamos hechos',
+  scenes: [
+   {bg: 'lab', cast: '🔬🦠🔬', who: 'Tupi', say: 'Todos los seres vivos están formados por células. ¡Son tan pequeñas que hace falta un microscopio!', text: 'La <b>célula</b> es la parte más pequeña de un ser vivo. Tiene <b>membrana</b>, <b>citoplasma</b> y <b>núcleo</b>.'},
+   {bg: 'lab', cast: '🧱🧱🧱', who: 'Tupi', say: 'Muchas células iguales que hacen el mismo trabajo forman un tejido.', text: 'Un <b>tejido</b> es un grupo de células parecidas: tejido muscular, tejido óseo, tejido nervioso…'},
+   {bg: 'body', cast: '🫀🫁🧠', who: 'Tupi', say: 'Varios tejidos juntos forman un órgano, como el corazón o el estómago.', text: 'Varios órganos que trabajan juntos forman un <b>aparato o sistema</b>: el aparato digestivo, el respiratorio…'},
+   {bg: 'forest', cast: '🌿🐛🍄', who: 'Tupi', say: 'Las células de las plantas tienen una pared extra y cloroplastos verdes para hacer su alimento.', text: 'Orden: <b>célula → tejido → órgano → aparato → organismo</b>.'}],
+  facts: ['Tu cuerpo tiene billones de células.', 'Algunos seres vivos, como las bacterias, son una sola célula: son unicelulares.', 'Los cloroplastos son los que dan el color verde a las plantas.'],
+  quiz: [
+   {q: '¿Cuál es la parte más pequeña de un ser vivo?', o: ['La célula', 'El órgano', 'El tejido', 'El aparato'], why: 'Todo ser vivo está hecho de células.'},
+   {q: '¿Cuál es el orden correcto?', o: ['Célula → tejido → órgano → aparato', 'Órgano → célula → tejido → aparato', 'Tejido → célula → aparato → órgano', 'Aparato → órgano → célula → tejido'], why: 'De lo más pequeño a lo más grande.'},
+   {q: '¿Qué parte de la célula la controla y guarda la información?', o: ['El núcleo', 'La membrana', 'El citoplasma', 'La pared'], why: 'El núcleo es como el «cerebro» de la célula.'},
+   {q: '¿Qué tienen las células de las plantas que no tienen las de los animales?', o: ['Cloroplastos y pared celular', 'Núcleo', 'Membrana', 'Citoplasma'], why: 'Con los cloroplastos fabrican su alimento.'},
+   {q: 'El corazón es…', o: ['Un órgano', 'Una célula', 'Un tejido', 'Un reino'], why: 'Está formado por varios tejidos.'}]},
+ {id: 'kin', name: 'Los cinco reinos', yr: 'Tema 1', title: 'Cada ser vivo en su casa',
+  scenes: [
+   {bg: 'forest', cast: '🐻🐦🐟', who: 'Tupi', say: 'Para estudiar a los seres vivos, los científicos los agrupan en cinco reinos.', text: 'Los reinos son: <b>animales</b>, <b>plantas</b>, <b>hongos</b>, <b>protoctistas</b> y <b>moneras</b>.'},
+   {bg: 'field', cast: '🌻🌳🌾', who: 'Tupi', say: 'Las plantas fabrican su propio alimento con la luz del sol: es la fotosíntesis.', text: 'Los <b>animales</b> se alimentan de otros seres vivos y la mayoría se desplaza. Las <b>plantas</b> fabrican su alimento.'},
+   {bg: 'forest', cast: '🍄🍞🧀', who: 'Tupi', say: 'Las setas, los mohos y las levaduras son hongos. ¡No son plantas!', text: 'Los <b>hongos</b> no hacen fotosíntesis: se alimentan de restos de otros seres vivos.'},
+   {bg: 'lab', cast: '🦠🔬💧', who: 'Tupi', say: 'Las algas y los protozoos son protoctistas. Las bacterias son moneras.', text: 'Las <b>moneras</b> (bacterias) son unicelulares y no tienen núcleo. Algunas nos enferman y otras nos ayudan, como las del yogur.'}],
+  facts: ['La levadura que hace subir el pan es un hongo.', 'Las bacterias son los seres vivos más antiguos de la Tierra.', 'Hay algas gigantes que miden más de 40 metros.'],
+  quiz: [
+   {q: '¿Cuántos reinos de seres vivos hay?', o: ['Cinco', 'Tres', 'Dos', 'Diez'], why: 'Animales, plantas, hongos, protoctistas y moneras.'},
+   {q: '¿A qué reino pertenece una seta?', o: ['Hongos', 'Plantas', 'Animales', 'Moneras'], why: 'No hace fotosíntesis, así que no es una planta.'},
+   {q: '¿Cómo se llama el proceso con el que las plantas fabrican su alimento?', o: ['Fotosíntesis', 'Digestión', 'Respiración', 'Excreción'], why: 'Usan la luz del sol, agua y aire.'},
+   {q: 'Las bacterias pertenecen al reino…', o: ['De las moneras', 'De los hongos', 'De las plantas', 'De los protoctistas'], why: 'Son células sin núcleo.'},
+   {q: '¿Qué ser vivo es un protoctista?', o: ['Un alga', 'Un perro', 'Un champiñón', 'Un pino'], why: 'Las algas y los protozoos son protoctistas.'}]},
+ {id: 'exc', name: 'Aparato excretor', yr: 'Tema 2', title: 'Los filtros del cuerpo',
+  scenes: [
+   {bg: 'body', cast: '🗑️🩸🧹', who: 'Tupi', say: 'Las células producen desechos. ¡La sangre los recoge y hay que sacarlos del cuerpo!', text: 'La <b>excreción</b> es eliminar los desechos que hay en la sangre.'},
+   {bg: 'body', cast: '🫘🫘💧', who: 'Tupi', say: 'Los riñones tienen forma de judía y filtran la sangre todo el día.', text: 'Los <b>riñones</b> limpian la sangre y fabrican la <b>orina</b>.'},
+   {bg: 'body', cast: '⬇️🎈🚽', who: 'Tupi', say: 'La orina baja por los uréteres hasta la vejiga, que la guarda.', text: 'Camino: <b>riñones → uréteres → vejiga → uretra</b> → fuera.'},
+   {bg: 'body', cast: '🥵💦🧴', who: 'Tupi', say: 'También sudamos: las glándulas sudoríparas de la piel expulsan agua y sales.', text: 'El <b>sudor</b> también elimina desechos y nos refresca cuando hace calor.'}],
+  facts: ['Los riñones filtran toda tu sangre muchas veces al día.', 'Beber agua ayuda a que los riñones trabajen bien.', 'La vejiga se estira como un globo cuando se llena.'],
+  quiz: [
+   {q: '¿Qué órganos filtran la sangre y fabrican la orina?', o: ['Los riñones', 'Los pulmones', 'El estómago', 'El corazón'], why: 'Tienen forma de judía.'},
+   {q: '¿Dónde se guarda la orina?', o: ['En la vejiga', 'En los riñones', 'En el intestino', 'En los uréteres'], why: 'Hasta que vamos al baño.'},
+   {q: '¿Cuál es el orden correcto?', o: ['Riñones → uréteres → vejiga → uretra', 'Vejiga → riñones → uretra → uréteres', 'Uretra → vejiga → riñones', 'Uréteres → riñones → vejiga'], why: 'Ese es el camino de la orina.'},
+   {q: '¿Qué otra forma tiene el cuerpo de eliminar desechos?', o: ['El sudor', 'La saliva', 'Las lágrimas de risa', 'El pelo'], why: 'Lo producen las glándulas sudoríparas.'},
+   {q: '¿Qué es la excreción?', o: ['Eliminar los desechos de la sangre', 'Triturar la comida', 'Tomar oxígeno', 'Mover los músculos'], why: 'Es parte de la función de nutrición.'}]},
+ {id: 'ner', name: 'Sistema nervioso', yr: 'Tema 3', title: 'El centro de mando',
+  scenes: [
+   {bg: 'body', cast: '🧠⚡📡', who: 'Tupi', say: 'El sistema nervioso es como el centro de mando del cuerpo. Recibe información y da órdenes.', text: 'Está formado por células especiales llamadas <b>neuronas</b>, que transmiten mensajes eléctricos.'},
+   {bg: 'body', cast: '🧠🦴〰️', who: 'Tupi', say: 'El encéfalo está protegido por el cráneo, y la médula espinal por la columna.', text: 'El <b>sistema nervioso central</b> lo forman el <b>encéfalo</b> (cerebro, cerebelo y bulbo) y la <b>médula espinal</b>.'},
+   {bg: 'body', cast: '〰️✋〰️', who: 'Tupi', say: 'Los nervios son como cables que llegan a todo el cuerpo.', text: 'El <b>sistema nervioso periférico</b> son los <b>nervios</b>: llevan mensajes de los sentidos al encéfalo y órdenes a los músculos.'},
+   {bg: 'body', cast: '🔥✋💨', who: 'Tupi', say: 'Si tocas algo muy caliente, apartas la mano sin pensar. ¡Es un acto reflejo!', text: 'En los <b>actos reflejos</b> responde la <b>médula espinal</b>, sin esperar al cerebro. Son rapidísimos.'}],
+  facts: ['El cerebelo te ayuda a mantener el equilibrio, por ejemplo al montar en bici.', 'El bulbo raquídeo controla cosas automáticas como el latido del corazón.', 'Los mensajes nerviosos pueden viajar a más de 100 km por hora.'],
+  quiz: [
+   {q: '¿Cómo se llaman las células del sistema nervioso?', o: ['Neuronas', 'Glóbulos', 'Cloroplastos', 'Bacterias'], why: 'Transmiten mensajes eléctricos.'},
+   {q: '¿Qué forma el sistema nervioso central?', o: ['El encéfalo y la médula espinal', 'Los nervios', 'El corazón y las venas', 'Los ojos y los oídos'], why: 'Los nervios son el periférico.'},
+   {q: '¿Qué parte del encéfalo controla el equilibrio?', o: ['El cerebelo', 'El bulbo raquídeo', 'La médula', 'El estómago'], why: 'Por eso puedes ir en bici sin caerte.'},
+   {q: 'Apartas la mano de algo que quema sin pensar. ¿Qué es?', o: ['Un acto reflejo', 'Un acto voluntario', 'Un sueño', 'Una digestión'], why: 'Lo controla la médula espinal.'},
+   {q: '¿Qué hacen los nervios?', o: ['Llevan mensajes por el cuerpo', 'Bombean la sangre', 'Filtran la orina', 'Digieren la comida'], why: 'Son como cables.'}]},
+ {id: 'sen', name: 'Los cinco sentidos', yr: 'Tema 3', title: 'Así conocemos el mundo',
+  scenes: [
+   {bg: 'school', cast: '👁️👂👃', who: 'Tupi', say: 'Los sentidos captan lo que pasa fuera y avisan al encéfalo.', text: 'Tenemos cinco sentidos: <b>vista</b> (ojos), <b>oído</b> (oídos), <b>olfato</b> (nariz), <b>gusto</b> (lengua) y <b>tacto</b> (piel).'},
+   {bg: 'school', cast: '👁️💡🔍', who: 'Tupi', say: 'La luz entra por la pupila. El cristalino enfoca la imagen en la retina.', text: 'En la <b>retina</b> están las células que captan la luz; el <b>nervio óptico</b> lleva la imagen al cerebro.'},
+   {bg: 'city', cast: '👂🔔🌀', who: 'Tupi', say: 'El sonido hace vibrar el tímpano, y esa vibración llega al oído interno.', text: 'El oído tiene tres partes: <b>externa</b>, <b>media</b> (tímpano y huesecillos) e <b>interna</b> (caracol). ¡También nos ayuda con el equilibrio!'},
+   {bg: 'field', cast: '👅🍋🖐️', who: 'Tupi', say: 'En la lengua están las papilas gustativas, y en la piel notamos frío, calor, presión y dolor.', text: 'Sabores básicos: <b>dulce, salado, ácido, amargo</b>. La <b>piel</b> es el órgano más grande del cuerpo.'}],
+  facts: ['Si te tapas la nariz, la comida sabe mucho menos: olfato y gusto trabajan juntos.', 'El estribo, el hueso más pequeño del cuerpo, está en el oído medio.', 'Las yemas de los dedos tienen muchísimos receptores del tacto.'],
+  quiz: [
+   {q: '¿En qué parte del ojo se forma la imagen?', o: ['En la retina', 'En el tímpano', 'En la pupila', 'En las papilas'], why: 'Después el nervio óptico la lleva al cerebro.'},
+   {q: '¿Qué parte del oído vibra con el sonido?', o: ['El tímpano', 'La retina', 'La lengua', 'El cristalino'], why: 'Está en el oído medio.'},
+   {q: '¿Cuál es el órgano más grande del cuerpo?', o: ['La piel', 'El hígado', 'Los pulmones', 'El cerebro'], why: 'Es el órgano del tacto.'},
+   {q: '¿Dónde están las papilas gustativas?', o: ['En la lengua', 'En la nariz', 'En los ojos', 'En los oídos'], why: 'Notan dulce, salado, ácido y amargo.'},
+   {q: '¿Qué sentido nos ayuda también con el equilibrio?', o: ['El oído', 'El gusto', 'El olfato', 'La vista solamente'], why: 'Por el oído interno.'}]},
+ {id: 'hea', name: 'Hábitos saludables', yr: 'Tema 4', title: 'Cuida tu cuerpo',
+  scenes: [
+   {bg: 'school', cast: '🥗🍎🥛', who: 'Tupi', say: 'Una dieta equilibrada tiene de todo, en la cantidad justa.', text: 'Come fruta y verdura cada día, legumbres, pescado, cereales… y pocos dulces y bollería.'},
+   {bg: 'field', cast: '⚽🚴🏊', who: 'Tupi', say: 'Moverse al menos una hora al día fortalece los huesos, los músculos y el corazón.', text: 'El <b>ejercicio</b> también ayuda a estar de buen humor y a dormir mejor.'},
+   {bg: 'night', cast: '😴🌙⏰', who: 'Tupi', say: 'A tu edad, el cuerpo necesita dormir entre 9 y 11 horas.', text: 'Mientras duermes, tu cuerpo crece y tu cerebro ordena lo que has aprendido. ¡Las pantallas, lejos antes de dormir!'},
+   {bg: 'school', cast: '🧼🪥🚿', who: 'Tupi', say: 'Lávate las manos antes de comer, cepíllate los dientes y dúchate a menudo.', text: 'La <b>higiene</b> evita infecciones. Las <b>vacunas</b> nos protegen de muchas enfermedades.'}],
+  facts: ['Lavarse las manos con jabón 20 segundos elimina muchísimos microbios.', 'Beber agua es mejor que los refrescos con azúcar.', 'Mantener buena postura al sentarte cuida tu espalda.'],
+  quiz: [
+   {q: '¿Cuántas horas debe dormir un niño de tu edad?', o: ['Entre 9 y 11', 'Entre 4 y 5', 'Solo 6', 'Más de 15'], why: 'Mientras duermes, el cuerpo crece y el cerebro aprende.'},
+   {q: '¿Cuál es una dieta equilibrada?', o: ['De todo un poco, con mucha fruta y verdura', 'Solo carne', 'Solo dulces', 'Saltarse comidas'], why: 'Variedad y cantidad justa.'},
+   {q: '¿Cuánto ejercicio se recomienda al día?', o: ['Al menos una hora', 'Cinco minutos', 'Nada', 'Una hora a la semana'], why: 'Fortalece huesos, músculos y corazón.'},
+   {q: '¿Qué nos protege de muchas enfermedades?', o: ['Las vacunas y la higiene', 'Comer bollería', 'No dormir', 'Las pantallas'], why: 'Y lavarse las manos.'},
+   {q: '¿Qué es mejor beber?', o: ['Agua', 'Refrescos con azúcar', 'Bebidas energéticas', 'Nada en todo el día'], why: 'El agua hidrata sin azúcar.'}]},
+ {id: 'eco', name: 'Los ecosistemas', yr: 'Tema 5', title: 'Todo está conectado',
+  scenes: [
+   {bg: 'forest', cast: '🌲🦌🪨', who: 'Tupi', say: 'Un ecosistema es un lugar con sus seres vivos y todo lo que no está vivo.', text: 'El <b>biotopo</b> es el lugar (suelo, agua, luz, temperatura). La <b>biocenosis</b> son los seres vivos que viven allí.'},
+   {bg: 'sea', cast: '🐠🐙🌊', who: 'Tupi', say: 'Hay ecosistemas terrestres y acuáticos.', text: '<b>Terrestres</b>: bosque, pradera, desierto. <b>Acuáticos</b>: mar, río, lago. En España tenemos bosque mediterráneo, de ribera, alta montaña…'},
+   {bg: 'forest', cast: '🐝🌸🤝', who: 'Tupi', say: 'Los seres vivos se relacionan: unos se ayudan y otros compiten.', text: 'La abeja y la flor se ayudan (<b>mutualismo</b>). Dos leones que quieren la misma presa <b>compiten</b>.'},
+   {bg: 'city', cast: '♻️🌍🚲', who: 'Tupi', say: 'Las personas cambiamos los ecosistemas. ¡Podemos cuidarlos!', text: 'Contaminación, incendios y basura los dañan. <b>Reducir, reutilizar y reciclar</b> los protege.'}],
+  facts: ['El lince ibérico vive en el bosque mediterráneo y casi se extingue.', 'Un charco también es un pequeño ecosistema.', 'El Parque Nacional de Doñana es un humedal muy importante de España.'],
+  quiz: [
+   {q: '¿Qué es el biotopo?', o: ['El lugar: suelo, agua, luz, temperatura', 'Los animales que viven allí', 'Un tipo de planta', 'Una cadena alimentaria'], why: 'La biocenosis son los seres vivos.'},
+   {q: '¿Qué es la biocenosis?', o: ['Los seres vivos de un ecosistema', 'Las rocas', 'El clima', 'El agua'], why: 'Animales, plantas, hongos…'},
+   {q: '¿Cuál es un ecosistema acuático?', o: ['Un río', 'Un desierto', 'Una pradera', 'Un bosque'], why: 'Mar, río y lago son acuáticos.'},
+   {q: 'La abeja y la flor se ayudan. ¿Qué relación es?', o: ['Mutualismo', 'Competencia', 'Depredación', 'Excreción'], why: 'Las dos salen ganando.'},
+   {q: '¿Qué ayuda a cuidar los ecosistemas?', o: ['Reducir, reutilizar y reciclar', 'Tirar basura al río', 'Hacer fuego en el bosque', 'Cortar todos los árboles'], why: 'Las tres erres.'}]},
+ {id: 'cha', name: 'Cadenas alimentarias', yr: 'Tema 5', title: '¿Quién se come a quién?',
+  scenes: [
+   {bg: 'field', cast: '🌱☀️🌾', who: 'Tupi', say: 'Toda cadena empieza en las plantas, que hacen su alimento con la luz.', text: 'Las plantas son <b>productores</b>.'},
+   {bg: 'field', cast: '🐇🌿🐛', who: 'Tupi', say: 'El conejo come hierba: es un herbívoro.', text: 'Los animales son <b>consumidores</b>: <b>primarios</b> (herbívoros) y <b>secundarios</b> (carnívoros que comen herbívoros).'},
+   {bg: 'forest', cast: '🦊➡️🦅', who: 'Tupi', say: 'El zorro come conejos y el águila puede comer zorros jóvenes.', text: 'Ejemplo: <b>hierba → conejo → zorro → águila</b>. La flecha significa «es comido por».'},
+   {bg: 'forest', cast: '🍄🪱🍂', who: 'Tupi', say: 'Hongos, bacterias y lombrices aprovechan los restos y los convierten en abono.', text: 'Son los <b>descomponedores</b>: devuelven los nutrientes al suelo para las plantas.'}],
+  facts: ['Varias cadenas unidas forman una red trófica.', 'Si desaparece un ser vivo de la cadena, afecta a todos los demás.', 'Las lombrices hacen el suelo más fértil.'],
+  quiz: [
+   {q: '¿Con qué empieza siempre una cadena alimentaria?', o: ['Con un productor (una planta)', 'Con un carnívoro', 'Con un descomponedor', 'Con un hongo'], why: 'Las plantas fabrican su alimento.'},
+   {q: 'En «hierba → conejo → zorro», el conejo es…', o: ['Consumidor primario', 'Productor', 'Consumidor secundario', 'Descomponedor'], why: 'Es herbívoro: come productores.'},
+   {q: '¿Qué hacen los descomponedores?', o: ['Convierten los restos en abono', 'Fabrican alimento con luz', 'Cazan a los carnívoros', 'Filtran el agua'], why: 'Devuelven nutrientes al suelo.'},
+   {q: '¿Qué significa la flecha en una cadena alimentaria?', o: ['«Es comido por»', '«Es más grande que»', '«Vive con»', '«Es hijo de»'], why: 'Hierba → conejo: la hierba es comida por el conejo.'},
+   {q: 'Un zorro que come conejos es…', o: ['Consumidor secundario', 'Productor', 'Consumidor primario', 'Descomponedor'], why: 'Come herbívoros.'}]},
+ {id: 'mat', name: 'La materia y sus estados', yr: 'Tema 6', title: 'Todo lo que ocupa un lugar',
+  scenes: [
+   {bg: 'lab', cast: '🪨💧🎈', who: 'Tupi', say: 'Materia es todo lo que tiene masa y ocupa un lugar: una piedra, el agua, ¡hasta el aire!', text: 'La <b>masa</b> es la cantidad de materia (se mide en kg y g). El <b>volumen</b> es el espacio que ocupa (en L y mL).'},
+   {bg: 'lab', cast: '🧊💧☁️', who: 'Tupi', say: 'La materia puede estar en tres estados: sólido, líquido y gaseoso.', text: '<b>Sólido</b>: forma fija. <b>Líquido</b>: toma la forma del recipiente. <b>Gas</b>: ocupa todo el espacio que tiene.'},
+   {bg: 'lab', cast: '🧊🔥💧', who: 'Tupi', say: 'Con calor el hielo se derrite: es la fusión. Si el agua hierve, se evapora.', text: '<b>Fusión</b>: sólido → líquido. <b>Evaporación</b>: líquido → gas. <b>Condensación</b>: gas → líquido. <b>Solidificación</b>: líquido → sólido.'},
+   {bg: 'lab', cast: '🪵🛢️⚖️', who: 'Tupi', say: '¿Por qué flota un tapón y una piedra se hunde? ¡Por la densidad!', text: 'La <b>densidad</b> dice cuánta masa hay en un volumen. Lo menos denso que el agua flota.'}],
+  facts: ['El agua hierve a 100 °C y se congela a 0 °C.', 'El vaho del espejo del baño es condensación.', 'El aceite flota en el agua porque es menos denso.'],
+  quiz: [
+   {q: '¿Qué es la materia?', o: ['Todo lo que tiene masa y ocupa un lugar', 'Solo los sólidos', 'Solo lo que se ve', 'La energía del sol'], why: 'El aire también es materia.'},
+   {q: 'El hielo se derrite. ¿Qué cambio de estado es?', o: ['Fusión', 'Evaporación', 'Condensación', 'Solidificación'], why: 'De sólido a líquido.'},
+   {q: '¿Qué estado toma la forma del recipiente pero no ocupa todo el espacio?', o: ['Líquido', 'Sólido', 'Gas', 'Ninguno'], why: 'El gas sí ocupa todo el espacio.'},
+   {q: 'El vaho en el espejo del baño es…', o: ['Condensación', 'Fusión', 'Solidificación', 'Evaporación'], why: 'El vapor (gas) se vuelve gotas (líquido).'},
+   {q: '¿Por qué flota un tapón de corcho?', o: ['Porque es menos denso que el agua', 'Porque pesa más', 'Porque es sólido', 'Porque es redondo'], why: 'Lo menos denso que el agua flota.'}]},
+ {id: 'mix', name: 'Mezclas y cambios', yr: 'Tema 6', title: 'Mezclar, separar y transformar',
+  scenes: [
+   {bg: 'lab', cast: '🥗🧂💧', who: 'Tupi', say: 'Si mezclas arena y piedras, las sigues viendo. Si mezclas sal en agua, ¡desaparece!', text: '<b>Mezcla heterogénea</b>: se distinguen los componentes (ensalada). <b>Homogénea</b>: no se distinguen (agua con sal).'},
+   {bg: 'lab', cast: '🧲🫙☕', who: 'Tupi', say: 'Las mezclas se pueden separar.', text: 'Métodos: <b>tamizar</b> (colador), <b>filtrar</b> (filtro de café), <b>decantar</b> (dejar reposar), <b>evaporar</b> (calentar el agua salada) y con un <b>imán</b> (hierro).'},
+   {bg: 'lab', cast: '✂️🧊📄', who: 'Tupi', say: 'Si cortas papel, sigue siendo papel. Es un cambio físico.', text: '<b>Cambio físico</b>: la sustancia sigue siendo la misma (romper, doblar, derretir hielo).'},
+   {bg: 'lab', cast: '🔥🍳🔩', who: 'Tupi', say: 'Si quemas papel, se convierte en ceniza y humo. ¡Ya no es papel!', text: '<b>Cambio químico</b>: se forman sustancias nuevas (quemar, cocinar un huevo, oxidarse el hierro).'}],
+  facts: ['Las salinas obtienen sal evaporando agua de mar.', 'El óxido de una bici vieja es un cambio químico.', 'Hacer una tortilla es un cambio químico: no puedes volver a tener el huevo crudo.'],
+  quiz: [
+   {q: 'El agua con sal es una mezcla…', o: ['Homogénea', 'Heterogénea', 'Imposible', 'Sólida'], why: 'No se distinguen sus componentes.'},
+   {q: '¿Cómo separas limaduras de hierro de la arena?', o: ['Con un imán', 'Evaporando', 'Con un filtro de café', 'Congelando'], why: 'El imán atrae el hierro.'},
+   {q: '¿Cómo obtienes la sal del agua de mar?', o: ['Evaporando el agua', 'Con un imán', 'Con un colador', 'Removiendo'], why: 'Así funcionan las salinas.'},
+   {q: 'Quemar papel es un cambio…', o: ['Químico', 'Físico', 'De estado', 'Que se puede deshacer'], why: 'Aparecen sustancias nuevas: ceniza y humo.'},
+   {q: '¿Cuál es un cambio físico?', o: ['Romper un vaso', 'Cocinar un huevo', 'Oxidarse un clavo', 'Quemar madera'], why: 'El vidrio sigue siendo vidrio.'}]},
+ {id: 'ene', name: 'La energía', yr: 'Tema 7', title: 'Lo que hace que todo funcione',
+  scenes: [
+   {bg: 'city', cast: '⚡🏃💡', who: 'Tupi', say: 'La energía es la capacidad de producir cambios: mover, calentar, iluminar…', text: 'Formas de energía: <b>cinética</b> (movimiento), <b>térmica</b> (calor), <b>lumínica</b> (luz), <b>eléctrica</b>, <b>sonora</b> y <b>química</b> (alimentos, pilas).'},
+   {bg: 'city', cast: '🔋➡️💡', who: 'Tupi', say: 'La energía no desaparece: se transforma. Una pila da electricidad y la bombilla la convierte en luz y calor.', text: 'Al comer, la <b>energía química</b> de los alimentos se transforma en movimiento y calor.'},
+   {bg: 'field', cast: '☀️🌬️💧', who: 'Tupi', say: 'Las fuentes renovables no se agotan: sol, viento, agua…', text: '<b>Renovables</b>: solar, eólica, hidráulica, geotérmica, biomasa. Contaminan poco.'},
+   {bg: 'city', cast: '🛢️🏭⛽', who: 'Tupi', say: 'El petróleo, el carbón y el gas tardaron millones de años en formarse y se acaban.', text: '<b>No renovables</b>: petróleo, carbón, gas natural y uranio. Contaminan más. ¡Ahorra energía apagando luces!'}],
+  facts: ['España tiene muchos parques eólicos y solares.', 'Una bicicleta transforma la energía de tus piernas en movimiento.', 'El sol es la fuente de casi toda la energía de la Tierra.'],
+  quiz: [
+   {q: '¿Qué es la energía?', o: ['La capacidad de producir cambios', 'Un tipo de roca', 'Solo la electricidad', 'El peso de las cosas'], why: 'Mover, calentar, iluminar…'},
+   {q: '¿Cuál es una fuente renovable?', o: ['El viento', 'El petróleo', 'El carbón', 'El gas natural'], why: 'No se agota.'},
+   {q: 'Los alimentos tienen energía…', o: ['Química', 'Eólica', 'Sonora', 'Lumínica'], why: 'Igual que las pilas.'},
+   {q: 'Una bombilla transforma la energía eléctrica en…', o: ['Luz y calor', 'Sonido', 'Viento', 'Alimento'], why: 'La energía se transforma.'},
+   {q: '¿Por qué hay que ahorrar petróleo?', o: ['Porque se acaba y contamina', 'Porque es renovable', 'Porque no sirve', 'Porque es agua'], why: 'Es una fuente no renovable.'}]},
+ {id: 'lis', name: 'La luz y el sonido', yr: 'Tema 7', title: 'Ver y oír',
+  scenes: [
+   {bg: 'lab', cast: '💡➡️➡️', who: 'Tupi', say: 'La luz viaja en línea recta y muy rápido: ¡300.000 km cada segundo!', text: 'Materiales <b>transparentes</b> (cristal) dejan pasar la luz; <b>translúcidos</b> (papel vegetal) algo; <b>opacos</b> (madera) nada, y forman sombra.'},
+   {bg: 'lab', cast: '🪞🥄🌈', who: 'Tupi', say: 'Cuando la luz rebota en un espejo es reflexión. Cuando se tuerce al pasar al agua es refracción.', text: '<b>Reflexión</b>: rebota (espejo). <b>Refracción</b>: cambia de dirección (la cuchara parece rota en el vaso). La luz blanca se separa en los colores del <b>arcoíris</b>.'},
+   {bg: 'city', cast: '🥁〰️👂', who: 'Tupi', say: 'El sonido se produce cuando algo vibra, y viaja por el aire, el agua o los sólidos.', text: 'El sonido <b>no viaja en el vacío</b>. Es más lento que la luz: por eso ves el rayo antes de oír el trueno.'},
+   {bg: 'school', cast: '🔊🔉🎶', who: 'Tupi', say: 'Los sonidos pueden ser fuertes o débiles, agudos o graves.', text: '<b>Intensidad</b>: fuerte/débil. <b>Tono</b>: agudo/grave. <b>Timbre</b>: lo que hace que reconozcas cada voz o instrumento. El <b>eco</b> es sonido que rebota.'}],
+  facts: ['La luz del sol tarda unos 8 minutos en llegar a la Tierra.', 'En el espacio no se oye nada porque no hay aire.', 'Las cuerdas del ukelele vibran para hacer sonido: las finas suenan más agudas.'],
+  quiz: [
+   {q: 'Un material que no deja pasar la luz es…', o: ['Opaco', 'Transparente', 'Translúcido', 'Brillante'], why: 'Por eso hace sombra.'},
+   {q: 'La luz rebota en un espejo. ¿Cómo se llama?', o: ['Reflexión', 'Refracción', 'Eco', 'Vibración'], why: 'La refracción es cuando se tuerce.'},
+   {q: '¿Cómo se produce el sonido?', o: ['Cuando algo vibra', 'Con la luz', 'Con el frío', 'Solo con electricidad'], why: 'Y viaja por el aire, el agua o los sólidos.'},
+   {q: '¿Por qué vemos el rayo antes de oír el trueno?', o: ['La luz es más rápida que el sonido', 'El trueno es más rápido', 'Los ojos están más cerca', 'Por la lluvia'], why: 'La luz es muchísimo más rápida.'},
+   {q: '¿Qué cualidad del sonido es agudo o grave?', o: ['El tono', 'La intensidad', 'El timbre', 'El eco'], why: 'La intensidad es fuerte o débil.'}]},
+ {id: 'mac', name: 'Fuerzas y máquinas', yr: 'Tema 8', title: 'Empujar, tirar y hacerlo fácil',
+  scenes: [
+   {bg: 'school', cast: '🫸⚽🫷', who: 'Tupi', say: 'Una fuerza es un empujón o un tirón. Puede mover algo, pararlo o deformarlo.', text: 'Las fuerzas cambian el <b>movimiento</b> o la <b>forma</b> de los objetos. La <b>gravedad</b> nos atrae hacia la Tierra; el <b>rozamiento</b> frena.'},
+   {bg: 'school', cast: '⚖️🧗🔧', who: 'Tupi', say: 'Las máquinas nos ayudan a hacer trabajos con menos esfuerzo.', text: '<b>Máquinas simples</b>: palanca, plano inclinado, polea, rueda, cuña y tornillo.'},
+   {bg: 'field', cast: '🪵🎢🛝', who: 'Tupi', say: 'El balancín es una palanca: tiene un punto de apoyo en el medio.', text: '<b>Palanca</b>: barra que gira sobre un punto de apoyo (balancín, tijeras). <b>Plano inclinado</b>: una rampa. <b>Polea</b>: rueda con cuerda para subir pesos.'},
+   {bg: 'city', cast: '🚲⚙️🚗', who: 'Tupi', say: 'Una bici es una máquina compuesta: tiene ruedas, engranajes, palancas…', text: 'Las <b>máquinas compuestas</b> están hechas de varias simples. Usa siempre las máquinas con cuidado.'}],
+  facts: ['Un hacha es una cuña: abre la madera.', 'Las rampas para sillas de ruedas son planos inclinados.', 'Sin rozamiento no podríamos ni andar: resbalaríamos.'],
+  quiz: [
+   {q: '¿Qué puede hacer una fuerza?', o: ['Mover, parar o deformar un objeto', 'Solo calentarlo', 'Hacerlo invisible', 'Nada'], why: 'Es un empujón o un tirón.'},
+   {q: 'Un balancín es…', o: ['Una palanca', 'Una polea', 'Un tornillo', 'Una cuña'], why: 'Gira sobre un punto de apoyo.'},
+   {q: 'Una rampa es…', o: ['Un plano inclinado', 'Una palanca', 'Una polea', 'Un engranaje'], why: 'Subes un peso con menos fuerza.'},
+   {q: '¿Qué fuerza nos atrae hacia la Tierra?', o: ['La gravedad', 'El rozamiento', 'El magnetismo', 'El viento'], why: 'Por eso las cosas caen.'},
+   {q: 'Una bicicleta es una máquina…', o: ['Compuesta', 'Simple', 'Eléctrica', 'De vapor'], why: 'Tiene varias máquinas simples juntas.'}]},
+ {id: 'ele', name: 'Electricidad y magnetismo', yr: 'Tema 8', title: 'Circuitos e imanes',
+  scenes: [
+   {bg: 'lab', cast: '🔋〰️💡', who: 'Tupi', say: 'La corriente eléctrica circula por un camino cerrado: el circuito.', text: 'Un <b>circuito</b> tiene: <b>generador</b> (pila), <b>cables</b>, <b>interruptor</b> y <b>receptor</b> (bombilla, motor, timbre).'},
+   {bg: 'lab', cast: '🔘💡❌', who: 'Tupi', say: 'Si el interruptor está abierto, el circuito se corta y la bombilla se apaga.', text: 'Circuito <b>cerrado</b>: pasa la corriente. Circuito <b>abierto</b>: no pasa.'},
+   {bg: 'lab', cast: '🔩🪵🧵', who: 'Tupi', say: 'Los metales dejan pasar la electricidad. El plástico y la madera no.', text: '<b>Conductores</b>: cobre, hierro, aluminio. <b>Aislantes</b>: plástico, madera, goma. Por eso los cables son de cobre forrados de plástico.'},
+   {bg: 'lab', cast: '🧲📎🧭', who: 'Tupi', say: 'Los imanes atraen el hierro. Tienen polo norte y polo sur.', text: 'Polos <b>iguales se repelen</b> y polos <b>distintos se atraen</b>. La brújula funciona porque la Tierra es como un gran imán. ⚠️ Nunca juegues con los enchufes.'}],
+  facts: ['Las pilas usadas se tiran en un contenedor especial.', 'Un imán no atrae el aluminio de una lata de refresco.', 'Edison mejoró la bombilla para que durase muchas horas.'],
+  quiz: [
+   {q: '¿Qué parte del circuito da la energía?', o: ['El generador (la pila)', 'La bombilla', 'El interruptor', 'El cable'], why: 'La bombilla es un receptor.'},
+   {q: 'Si el circuito está abierto…', o: ['No pasa la corriente', 'La bombilla brilla más', 'Pasa más corriente', 'La pila se carga'], why: 'El camino está cortado.'},
+   {q: '¿Cuál es un material aislante?', o: ['El plástico', 'El cobre', 'El hierro', 'El aluminio'], why: 'No deja pasar la electricidad.'},
+   {q: 'Dos polos norte de dos imanes…', o: ['Se repelen', 'Se atraen', 'Se pegan', 'Se apagan'], why: 'Polos iguales se repelen.'},
+   {q: '¿Qué atrae un imán?', o: ['El hierro', 'La madera', 'El plástico', 'El papel'], why: 'Los objetos de hierro, como los clips.'}]});
+Object.assign(NAT_EN, {
+ cel: {title: 'What we are made of', scenes: [
+   {bg: 'lab', cast: '🔬🦠🔬', who: 'Tupi', say: 'All living things are made of cells. They are so small that you need a microscope!', text: 'The <b>cell</b> is the smallest part of a living thing. It has a <b>membrane</b>, <b>cytoplasm</b> and a <b>nucleus</b>.'},
+   {bg: 'lab', cast: '🧱🧱🧱', who: 'Tupi', say: 'Many similar cells doing the same job make a tissue.', text: 'A <b>tissue</b> is a group of similar cells: muscle tissue, bone tissue, nervous tissue…'},
+   {bg: 'body', cast: '🫀🫁🧠', who: 'Tupi', say: 'Different tissues together make an organ, like the heart or the stomach.', text: 'Organs that work together form a <b>system</b>: the digestive system, the respiratory system…'},
+   {bg: 'forest', cast: '🌿🐛🍄', who: 'Tupi', say: 'Plant cells have an extra cell wall and green chloroplasts to make their food.', text: 'Order: <b>cell → tissue → organ → system → organism</b>.'}],
+  facts: ['Your body has trillions of cells.', 'Some living things, like bacteria, have only one cell: they are unicellular.', 'Chloroplasts make plants green.'],
+  quiz: [
+   {q: 'What is the smallest part of a living thing?', o: ['The cell', 'The organ', 'The tissue', 'The system']},
+   {q: 'What is the correct order?', o: ['Cell → tissue → organ → system', 'Organ → cell → tissue → system', 'Tissue → cell → system → organ', 'System → organ → cell → tissue']},
+   {q: 'Which part of the cell controls it?', o: ['The nucleus', 'The membrane', 'The cytoplasm', 'The wall']},
+   {q: 'What do plant cells have that animal cells do not?', o: ['Chloroplasts and a cell wall', 'A nucleus', 'A membrane', 'Cytoplasm']},
+   {q: 'The heart is…', o: ['An organ', 'A cell', 'A tissue', 'A kingdom']}]},
+ kin: {title: 'A home for every living thing', scenes: [
+   {bg: 'forest', cast: '🐻🐦🐟', who: 'Tupi', say: 'Scientists classify living things into five kingdoms.', text: 'The kingdoms are: <b>animals</b>, <b>plants</b>, <b>fungi</b>, <b>protoctists</b> and <b>monera</b>.'},
+   {bg: 'field', cast: '🌻🌳🌾', who: 'Tupi', say: 'Plants make their own food with sunlight: this is photosynthesis.', text: '<b>Animals</b> feed on other living things and most of them can move. <b>Plants</b> make their own food.'},
+   {bg: 'forest', cast: '🍄🍞🧀', who: 'Tupi', say: 'Mushrooms, mould and yeast are fungi. They are not plants!', text: '<b>Fungi</b> do not do photosynthesis: they feed on the remains of other living things.'},
+   {bg: 'lab', cast: '🦠🔬💧', who: 'Tupi', say: 'Algae and protozoa are protoctists. Bacteria are monera.', text: '<b>Monera</b> (bacteria) have one cell and no nucleus. Some make us ill and some help us, like the ones in yoghurt.'}],
+  facts: ['The yeast that makes bread rise is a fungus.', 'Bacteria are the oldest living things on Earth.', 'Some giant algae are more than 40 metres long.'],
+  quiz: [
+   {q: 'How many kingdoms of living things are there?', o: ['Five', 'Three', 'Two', 'Ten']},
+   {q: 'Which kingdom does a mushroom belong to?', o: ['Fungi', 'Plants', 'Animals', 'Monera']},
+   {q: 'What do we call the way plants make their food?', o: ['Photosynthesis', 'Digestion', 'Respiration', 'Excretion']},
+   {q: 'Bacteria belong to the kingdom…', o: ['Monera', 'Fungi', 'Plants', 'Protoctists']},
+   {q: 'Which one is a protoctist?', o: ['An alga', 'A dog', 'A mushroom', 'A pine tree']}]},
+ exc: {title: 'The body\'s filters', scenes: [
+   {bg: 'body', cast: '🗑️🩸🧹', who: 'Tupi', say: 'Cells make waste. The blood collects it, and it has to leave the body!', text: '<b>Excretion</b> means removing waste from the blood.'},
+   {bg: 'body', cast: '🫘🫘💧', who: 'Tupi', say: 'The kidneys are bean-shaped and filter the blood all day long.', text: 'The <b>kidneys</b> clean the blood and make <b>urine</b>.'},
+   {bg: 'body', cast: '⬇️🎈🚽', who: 'Tupi', say: 'Urine goes down the ureters to the bladder, which stores it.', text: 'The path: <b>kidneys → ureters → bladder → urethra</b> → out.'},
+   {bg: 'body', cast: '🥵💦🧴', who: 'Tupi', say: 'We also sweat: sweat glands in the skin remove water and salts.', text: '<b>Sweat</b> also removes waste and cools us down when it is hot.'}],
+  facts: ['Your kidneys filter all your blood many times a day.', 'Drinking water helps your kidneys work well.', 'The bladder stretches like a balloon when it fills up.'],
+  quiz: [
+   {q: 'Which organs filter the blood and make urine?', o: ['The kidneys', 'The lungs', 'The stomach', 'The heart']},
+   {q: 'Where is urine stored?', o: ['In the bladder', 'In the kidneys', 'In the intestine', 'In the ureters']},
+   {q: 'What is the correct order?', o: ['Kidneys → ureters → bladder → urethra', 'Bladder → kidneys → urethra → ureters', 'Urethra → bladder → kidneys', 'Ureters → kidneys → bladder']},
+   {q: 'What is another way the body removes waste?', o: ['Sweat', 'Saliva', 'Hair', 'Nails']},
+   {q: 'What is excretion?', o: ['Removing waste from the blood', 'Chewing food', 'Taking in oxygen', 'Moving muscles']}]},
+ ner: {title: 'The control centre', scenes: [
+   {bg: 'body', cast: '🧠⚡📡', who: 'Tupi', say: 'The nervous system is the control centre of the body. It receives information and gives orders.', text: 'It is made of special cells called <b>neurons</b>, which send electrical messages.'},
+   {bg: 'body', cast: '🧠🦴〰️', who: 'Tupi', say: 'The skull protects the brain, and the spine protects the spinal cord.', text: 'The <b>central nervous system</b> is the <b>brain</b> (cerebrum, cerebellum and brain stem) and the <b>spinal cord</b>.'},
+   {bg: 'body', cast: '〰️✋〰️', who: 'Tupi', say: 'Nerves are like cables that reach every part of the body.', text: 'The <b>peripheral nervous system</b> is the <b>nerves</b>: they carry messages from the senses to the brain and orders to the muscles.'},
+   {bg: 'body', cast: '🔥✋💨', who: 'Tupi', say: 'If you touch something very hot, you pull your hand away without thinking. That is a reflex!', text: 'In a <b>reflex action</b>, the <b>spinal cord</b> answers without waiting for the brain. It is super fast.'}],
+  facts: ['The cerebellum helps you keep your balance, for example on a bike.', 'The brain stem controls automatic things like your heartbeat.', 'Nerve messages can travel at more than 100 km per hour.'],
+  quiz: [
+   {q: 'What are the cells of the nervous system called?', o: ['Neurons', 'Blood cells', 'Chloroplasts', 'Bacteria']},
+   {q: 'What forms the central nervous system?', o: ['The brain and the spinal cord', 'The nerves', 'The heart and veins', 'The eyes and ears']},
+   {q: 'Which part of the brain controls balance?', o: ['The cerebellum', 'The brain stem', 'The spinal cord', 'The stomach']},
+   {q: 'You pull your hand away from something hot without thinking. What is it?', o: ['A reflex action', 'A voluntary action', 'A dream', 'Digestion']},
+   {q: 'What do nerves do?', o: ['Carry messages around the body', 'Pump blood', 'Filter urine', 'Digest food']}]},
+ sen: {title: 'How we know the world', scenes: [
+   {bg: 'school', cast: '👁️👂👃', who: 'Tupi', say: 'The senses pick up what happens outside and tell the brain.', text: 'We have five senses: <b>sight</b> (eyes), <b>hearing</b> (ears), <b>smell</b> (nose), <b>taste</b> (tongue) and <b>touch</b> (skin).'},
+   {bg: 'school', cast: '👁️💡🔍', who: 'Tupi', say: 'Light goes in through the pupil. The lens focuses the image on the retina.', text: 'The <b>retina</b> has cells that detect light; the <b>optic nerve</b> takes the image to the brain.'},
+   {bg: 'city', cast: '👂🔔🌀', who: 'Tupi', say: 'Sound makes the eardrum vibrate, and the vibration reaches the inner ear.', text: 'The ear has three parts: <b>outer</b>, <b>middle</b> (eardrum and tiny bones) and <b>inner</b> (cochlea). It also helps with balance!'},
+   {bg: 'field', cast: '👅🍋🖐️', who: 'Tupi', say: 'Taste buds are on the tongue, and our skin feels cold, heat, pressure and pain.', text: 'Basic tastes: <b>sweet, salty, sour, bitter</b>. The <b>skin</b> is the largest organ of the body.'}],
+  facts: ['If you hold your nose, food tastes much weaker: smell and taste work together.', 'The stirrup, the smallest bone in the body, is in the middle ear.', 'Your fingertips have lots of touch receptors.'],
+  quiz: [
+   {q: 'Where is the image formed in the eye?', o: ['On the retina', 'On the eardrum', 'In the pupil', 'On the taste buds']},
+   {q: 'Which part of the ear vibrates with sound?', o: ['The eardrum', 'The retina', 'The tongue', 'The lens']},
+   {q: 'What is the largest organ of the body?', o: ['The skin', 'The liver', 'The lungs', 'The brain']},
+   {q: 'Where are the taste buds?', o: ['On the tongue', 'In the nose', 'In the eyes', 'In the ears']},
+   {q: 'Which sense also helps us with balance?', o: ['Hearing (the inner ear)', 'Taste', 'Smell', 'Touch']}]},
+ hea: {title: 'Look after your body', scenes: [
+   {bg: 'school', cast: '🥗🍎🥛', who: 'Tupi', say: 'A balanced diet has a bit of everything, in the right amount.', text: 'Eat fruit and vegetables every day, pulses, fish, cereals… and only a few sweets and cakes.'},
+   {bg: 'field', cast: '⚽🚴🏊', who: 'Tupi', say: 'Moving for at least one hour a day makes your bones, muscles and heart stronger.', text: '<b>Exercise</b> also puts you in a good mood and helps you sleep better.'},
+   {bg: 'night', cast: '😴🌙⏰', who: 'Tupi', say: 'At your age, your body needs between 9 and 11 hours of sleep.', text: 'While you sleep, your body grows and your brain organises what you learned. No screens before bed!'},
+   {bg: 'school', cast: '🧼🪥🚿', who: 'Tupi', say: 'Wash your hands before eating, brush your teeth and shower often.', text: '<b>Hygiene</b> prevents infections. <b>Vaccines</b> protect us from many diseases.'}],
+  facts: ['Washing your hands with soap for 20 seconds removes lots of germs.', 'Water is better than sugary fizzy drinks.', 'Sitting with good posture looks after your back.'],
+  quiz: [
+   {q: 'How many hours should a child your age sleep?', o: ['Between 9 and 11', 'Between 4 and 5', 'Only 6', 'More than 15']},
+   {q: 'What is a balanced diet?', o: ['A bit of everything, with lots of fruit and vegetables', 'Only meat', 'Only sweets', 'Skipping meals']},
+   {q: 'How much exercise is recommended every day?', o: ['At least one hour', 'Five minutes', 'None', 'One hour a week']},
+   {q: 'What protects us from many diseases?', o: ['Vaccines and hygiene', 'Eating cakes', 'Not sleeping', 'Screens']},
+   {q: 'What is the best drink?', o: ['Water', 'Sugary fizzy drinks', 'Energy drinks', 'Nothing all day']}]},
+ eco: {title: 'Everything is connected', scenes: [
+   {bg: 'forest', cast: '🌲🦌🪨', who: 'Tupi', say: 'An ecosystem is a place with its living things and everything that is not alive.', text: 'The <b>habitat</b> (biotope) is the place: soil, water, light, temperature. The <b>community</b> (biocenosis) is the living things that live there.'},
+   {bg: 'sea', cast: '🐠🐙🌊', who: 'Tupi', say: 'There are land ecosystems and water ecosystems.', text: '<b>Terrestrial</b>: forest, grassland, desert. <b>Aquatic</b>: sea, river, lake. In Spain we have Mediterranean forest, riverbank forest, high mountains…'},
+   {bg: 'forest', cast: '🐝🌸🤝', who: 'Tupi', say: 'Living things interact: some help each other and some compete.', text: 'The bee and the flower help each other (<b>mutualism</b>). Two lions that want the same prey <b>compete</b>.'},
+   {bg: 'city', cast: '♻️🌍🚲', who: 'Tupi', say: 'People change ecosystems. We can look after them!', text: 'Pollution, fires and rubbish damage them. <b>Reduce, reuse and recycle</b> to protect them.'}],
+  facts: ['The Iberian lynx lives in the Mediterranean forest and nearly became extinct.', 'A puddle is a tiny ecosystem too.', 'Doñana National Park is a very important wetland in Spain.'],
+  quiz: [
+   {q: 'What is the biotope?', o: ['The place: soil, water, light, temperature', 'The animals that live there', 'A kind of plant', 'A food chain']},
+   {q: 'What is the biocenosis?', o: ['The living things in an ecosystem', 'The rocks', 'The weather', 'The water']},
+   {q: 'Which one is an aquatic ecosystem?', o: ['A river', 'A desert', 'A grassland', 'A forest']},
+   {q: 'The bee and the flower help each other. What is it called?', o: ['Mutualism', 'Competition', 'Predation', 'Excretion']},
+   {q: 'What helps protect ecosystems?', o: ['Reduce, reuse and recycle', 'Throwing rubbish in the river', 'Making fires in the forest', 'Cutting down all the trees']}]},
+ cha: {title: 'Who eats who?', scenes: [
+   {bg: 'field', cast: '🌱☀️🌾', who: 'Tupi', say: 'Every food chain starts with plants, which make their food with light.', text: 'Plants are <b>producers</b>.'},
+   {bg: 'field', cast: '🐇🌿🐛', who: 'Tupi', say: 'The rabbit eats grass: it is a herbivore.', text: 'Animals are <b>consumers</b>: <b>primary</b> (herbivores) and <b>secondary</b> (carnivores that eat herbivores).'},
+   {bg: 'forest', cast: '🦊➡️🦅', who: 'Tupi', say: 'The fox eats rabbits and the eagle can eat young foxes.', text: 'Example: <b>grass → rabbit → fox → eagle</b>. The arrow means "is eaten by".'},
+   {bg: 'forest', cast: '🍄🪱🍂', who: 'Tupi', say: 'Fungi, bacteria and worms use the remains and turn them into compost.', text: 'They are <b>decomposers</b>: they return nutrients to the soil for the plants.'}],
+  facts: ['Many food chains joined together make a food web.', 'If one living thing disappears from the chain, all the others are affected.', 'Earthworms make the soil richer.'],
+  quiz: [
+   {q: 'What does a food chain always start with?', o: ['A producer (a plant)', 'A carnivore', 'A decomposer', 'A fungus']},
+   {q: 'In "grass → rabbit → fox", the rabbit is…', o: ['A primary consumer', 'A producer', 'A secondary consumer', 'A decomposer']},
+   {q: 'What do decomposers do?', o: ['Turn remains into compost', 'Make food with light', 'Hunt carnivores', 'Filter water']},
+   {q: 'What does the arrow mean in a food chain?', o: ['"Is eaten by"', '"Is bigger than"', '"Lives with"', '"Is the child of"']},
+   {q: 'A fox that eats rabbits is…', o: ['A secondary consumer', 'A producer', 'A primary consumer', 'A decomposer']}]},
+ mat: {title: 'Everything that takes up space', scenes: [
+   {bg: 'lab', cast: '🪨💧🎈', who: 'Tupi', say: 'Matter is everything that has mass and takes up space: a stone, water, even air!', text: '<b>Mass</b> is the amount of matter (kg and g). <b>Volume</b> is the space it takes up (L and mL).'},
+   {bg: 'lab', cast: '🧊💧☁️', who: 'Tupi', say: 'Matter can be in three states: solid, liquid and gas.', text: '<b>Solid</b>: fixed shape. <b>Liquid</b>: takes the shape of its container. <b>Gas</b>: fills all the space it has.'},
+   {bg: 'lab', cast: '🧊🔥💧', who: 'Tupi', say: 'With heat, ice melts. If water boils, it evaporates.', text: '<b>Melting</b>: solid → liquid. <b>Evaporation</b>: liquid → gas. <b>Condensation</b>: gas → liquid. <b>Freezing</b>: liquid → solid.'},
+   {bg: 'lab', cast: '🪵🛢️⚖️', who: 'Tupi', say: 'Why does a cork float and a stone sink? Because of density!', text: '<b>Density</b> tells us how much mass there is in a volume. Things less dense than water float.'}],
+  facts: ['Water boils at 100 °C and freezes at 0 °C.', 'The mist on the bathroom mirror is condensation.', 'Oil floats on water because it is less dense.'],
+  quiz: [
+   {q: 'What is matter?', o: ['Everything that has mass and takes up space', 'Only solids', 'Only things you can see', 'The energy of the sun']},
+   {q: 'Ice melts. Which change of state is it?', o: ['Melting', 'Evaporation', 'Condensation', 'Freezing']},
+   {q: 'Which state takes the shape of its container but does not fill all the space?', o: ['Liquid', 'Solid', 'Gas', 'None']},
+   {q: 'The mist on the bathroom mirror is…', o: ['Condensation', 'Melting', 'Freezing', 'Evaporation']},
+   {q: 'Why does a cork float?', o: ['It is less dense than water', 'It is heavier', 'It is solid', 'It is round']}]},
+ mix: {title: 'Mix, separate and change', scenes: [
+   {bg: 'lab', cast: '🥗🧂💧', who: 'Tupi', say: 'If you mix sand and stones, you can still see them. If you mix salt in water, it disappears!', text: '<b>Heterogeneous mixture</b>: you can see the parts (a salad). <b>Homogeneous</b>: you can\'t (salty water).'},
+   {bg: 'lab', cast: '🧲🫙☕', who: 'Tupi', say: 'Mixtures can be separated.', text: 'Methods: <b>sieving</b>, <b>filtering</b> (coffee filter), <b>decanting</b> (letting it settle), <b>evaporating</b> (heating salty water) and with a <b>magnet</b> (iron).'},
+   {bg: 'lab', cast: '✂️🧊📄', who: 'Tupi', say: 'If you cut paper, it is still paper. That is a physical change.', text: '<b>Physical change</b>: the substance stays the same (breaking, folding, melting ice).'},
+   {bg: 'lab', cast: '🔥🍳🔩', who: 'Tupi', say: 'If you burn paper, it turns into ash and smoke. It is not paper any more!', text: '<b>Chemical change</b>: new substances appear (burning, cooking an egg, iron rusting).'}],
+  facts: ['Salt pans get salt by evaporating sea water.', 'Rust on an old bike is a chemical change.', 'Making an omelette is a chemical change: you can\'t get the raw egg back.'],
+  quiz: [
+   {q: 'Salty water is a … mixture.', o: ['Homogeneous', 'Heterogeneous', 'Impossible', 'Solid']},
+   {q: 'How do you separate iron filings from sand?', o: ['With a magnet', 'By evaporating', 'With a coffee filter', 'By freezing']},
+   {q: 'How do you get salt from sea water?', o: ['By evaporating the water', 'With a magnet', 'With a sieve', 'By stirring']},
+   {q: 'Burning paper is a … change.', o: ['Chemical', 'Physical', 'State', 'Reversible']},
+   {q: 'Which one is a physical change?', o: ['Breaking a glass', 'Cooking an egg', 'A nail rusting', 'Burning wood']}]},
+ ene: {title: 'What makes everything work', scenes: [
+   {bg: 'city', cast: '⚡🏃💡', who: 'Tupi', say: 'Energy is the ability to make changes: to move, heat, light up…', text: 'Forms of energy: <b>kinetic</b> (movement), <b>thermal</b> (heat), <b>light</b>, <b>electrical</b>, <b>sound</b> and <b>chemical</b> (food, batteries).'},
+   {bg: 'city', cast: '🔋➡️💡', who: 'Tupi', say: 'Energy does not disappear: it changes. A battery gives electricity and a bulb turns it into light and heat.', text: 'When you eat, the <b>chemical energy</b> in food turns into movement and heat.'},
+   {bg: 'field', cast: '☀️🌬️💧', who: 'Tupi', say: 'Renewable sources never run out: sun, wind, water…', text: '<b>Renewable</b>: solar, wind, hydroelectric, geothermal, biomass. They pollute very little.'},
+   {bg: 'city', cast: '🛢️🏭⛽', who: 'Tupi', say: 'Oil, coal and gas took millions of years to form and they will run out.', text: '<b>Non-renewable</b>: oil, coal, natural gas and uranium. They pollute more. Save energy by switching off lights!'}],
+  facts: ['Spain has lots of wind farms and solar farms.', 'A bike turns the energy of your legs into movement.', 'The sun is the source of almost all the energy on Earth.'],
+  quiz: [
+   {q: 'What is energy?', o: ['The ability to make changes', 'A kind of rock', 'Only electricity', 'How heavy things are']},
+   {q: 'Which one is a renewable source?', o: ['Wind', 'Oil', 'Coal', 'Natural gas']},
+   {q: 'Food has … energy.', o: ['Chemical', 'Wind', 'Sound', 'Light']},
+   {q: 'A light bulb changes electrical energy into…', o: ['Light and heat', 'Sound', 'Wind', 'Food']},
+   {q: 'Why should we save oil?', o: ['It runs out and pollutes', 'It is renewable', 'It is useless', 'It is water']}]},
+ lis: {title: 'Seeing and hearing', scenes: [
+   {bg: 'lab', cast: '💡➡️➡️', who: 'Tupi', say: 'Light travels in straight lines and very fast: 300,000 km every second!', text: '<b>Transparent</b> materials (glass) let light through; <b>translucent</b> ones (tracing paper) a little; <b>opaque</b> ones (wood) none, and they make shadows.'},
+   {bg: 'lab', cast: '🪞🥄🌈', who: 'Tupi', say: 'When light bounces off a mirror, it is reflection. When it bends going into water, it is refraction.', text: '<b>Reflection</b>: it bounces (mirror). <b>Refraction</b>: it changes direction (the spoon looks broken in the glass). White light splits into the colours of the <b>rainbow</b>.'},
+   {bg: 'city', cast: '🥁〰️👂', who: 'Tupi', say: 'Sound is made when something vibrates, and it travels through air, water or solids.', text: 'Sound <b>cannot travel in a vacuum</b>. It is slower than light: that is why you see lightning before you hear thunder.'},
+   {bg: 'school', cast: '🔊🔉🎶', who: 'Tupi', say: 'Sounds can be loud or soft, high or low.', text: '<b>Volume</b>: loud/soft. <b>Pitch</b>: high/low. <b>Timbre</b>: what makes each voice or instrument sound different. An <b>echo</b> is sound that bounces back.'}],
+  facts: ['Sunlight takes about 8 minutes to reach the Earth.', 'In space you can\'t hear anything because there is no air.', 'Ukulele strings vibrate to make sound: thin strings sound higher.'],
+  quiz: [
+   {q: 'A material that does not let light through is…', o: ['Opaque', 'Transparent', 'Translucent', 'Shiny']},
+   {q: 'Light bounces off a mirror. What is it called?', o: ['Reflection', 'Refraction', 'Echo', 'Vibration']},
+   {q: 'How is sound made?', o: ['When something vibrates', 'With light', 'With cold', 'Only with electricity']},
+   {q: 'Why do we see lightning before we hear thunder?', o: ['Light is faster than sound', 'Thunder is faster', 'Eyes are closer', 'Because of the rain']},
+   {q: 'Which quality of sound is high or low?', o: ['Pitch', 'Volume', 'Timbre', 'Echo']}]},
+ mac: {title: 'Push, pull and make it easy', scenes: [
+   {bg: 'school', cast: '🫸⚽🫷', who: 'Tupi', say: 'A force is a push or a pull. It can move something, stop it or change its shape.', text: 'Forces change the <b>movement</b> or the <b>shape</b> of objects. <b>Gravity</b> pulls us towards the Earth; <b>friction</b> slows things down.'},
+   {bg: 'school', cast: '⚖️🧗🔧', who: 'Tupi', say: 'Machines help us do work with less effort.', text: '<b>Simple machines</b>: lever, inclined plane, pulley, wheel and axle, wedge and screw.'},
+   {bg: 'field', cast: '🪵🎢🛝', who: 'Tupi', say: 'A seesaw is a lever: it has a fulcrum in the middle.', text: '<b>Lever</b>: a bar that turns on a fulcrum (seesaw, scissors). <b>Inclined plane</b>: a ramp. <b>Pulley</b>: a wheel with a rope to lift loads.'},
+   {bg: 'city', cast: '🚲⚙️🚗', who: 'Tupi', say: 'A bike is a compound machine: it has wheels, gears, levers…', text: '<b>Compound machines</b> are made of several simple machines. Always use machines carefully.'}],
+  facts: ['An axe is a wedge: it splits wood.', 'Wheelchair ramps are inclined planes.', 'Without friction we couldn\'t even walk: we would slip.'],
+  quiz: [
+   {q: 'What can a force do?', o: ['Move, stop or change the shape of an object', 'Only heat it', 'Make it invisible', 'Nothing']},
+   {q: 'A seesaw is…', o: ['A lever', 'A pulley', 'A screw', 'A wedge']},
+   {q: 'A ramp is…', o: ['An inclined plane', 'A lever', 'A pulley', 'A gear']},
+   {q: 'Which force pulls us towards the Earth?', o: ['Gravity', 'Friction', 'Magnetism', 'Wind']},
+   {q: 'A bicycle is a … machine.', o: ['Compound', 'Simple', 'Electric', 'Steam']}]},
+ ele: {title: 'Circuits and magnets', scenes: [
+   {bg: 'lab', cast: '🔋〰️💡', who: 'Tupi', say: 'Electric current flows around a closed path: the circuit.', text: 'A <b>circuit</b> has: a <b>power source</b> (battery), <b>wires</b>, a <b>switch</b> and a <b>receiver</b> (bulb, motor, buzzer).'},
+   {bg: 'lab', cast: '🔘💡❌', who: 'Tupi', say: 'If the switch is open, the circuit is broken and the bulb goes off.', text: '<b>Closed</b> circuit: current flows. <b>Open</b> circuit: it does not.'},
+   {bg: 'lab', cast: '🔩🪵🧵', who: 'Tupi', say: 'Metals let electricity through. Plastic and wood do not.', text: '<b>Conductors</b>: copper, iron, aluminium. <b>Insulators</b>: plastic, wood, rubber. That is why wires are copper covered in plastic.'},
+   {bg: 'lab', cast: '🧲📎🧭', who: 'Tupi', say: 'Magnets attract iron. They have a north pole and a south pole.', text: '<b>Like poles repel</b> and <b>opposite poles attract</b>. A compass works because the Earth is like a giant magnet. ⚠️ Never play with sockets.'}],
+  facts: ['Used batteries go in a special recycling bin.', 'A magnet does not attract an aluminium can.', 'Edison improved the light bulb so it lasted for many hours.'],
+  quiz: [
+   {q: 'Which part of the circuit gives the energy?', o: ['The power source (battery)', 'The bulb', 'The switch', 'The wire']},
+   {q: 'If the circuit is open…', o: ['The current does not flow', 'The bulb gets brighter', 'More current flows', 'The battery charges']},
+   {q: 'Which material is an insulator?', o: ['Plastic', 'Copper', 'Iron', 'Aluminium']},
+   {q: 'Two north poles of two magnets…', o: ['Repel each other', 'Attract each other', 'Stick together', 'Switch off']},
+   {q: 'What does a magnet attract?', o: ['Iron', 'Wood', 'Plastic', 'Paper']}]}
+});
+NAT.forEach(e => { const U = NAT_UNITS.find(u => u.ids.includes(e.id)); if (U) e.yr = 'Tema ' + U.u; });
+
 /* ---------- Traducir con Tupi ---------- */
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-tr]'); if (!b) return;
@@ -7611,7 +7983,7 @@ function splash() {
 /* =================================================================
    ACTUALIZAR LA APP (el progreso se queda: solo se borra la copia de la app)
    ================================================================= */
-const APP_VERSION = '35';
+const APP_VERSION = '36';
 async function updateApp() {
   $('updBtn').classList.add('spin'); hush();
   try {
